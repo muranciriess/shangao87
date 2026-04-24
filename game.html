@@ -35,7 +35,8 @@
             min-height: auto;
             width: 100%;
             font-family: 'Noto Serif SC', serif;
-            overflow: hidden;
+            overflow-x: hidden;
+            overflow-y: auto;
             transition: background 1s ease;
             background-attachment: fixed;
         }
@@ -1372,6 +1373,20 @@
             50% { transform: scale(1.15); }
         }
 
+        /* QTE 倒计时条颜色渐变 */
+        .qte-timer-bar {
+            height: 100%;
+            border-radius: 3px;
+            animation: qteBarColor 3s linear forwards;
+        }
+
+        @keyframes qteBarColor {
+            0% { background-color: #22c55e; }    /* 绿 */
+            50% { background-color: #eab308; }   /* 黄 */
+            75% { background-color: #f97316; }   /* 橙 */
+            100% { background-color: #ef4444; }  /* 红 */
+        }
+
         .qte-key {
             width: 80px;
             height: 80px;
@@ -1819,6 +1834,11 @@
             50% { box-shadow: inset 0 0 150px rgba(50, 0, 0, 0.6); }
         }
 
+        /* 中性结局 - 晨雾 */
+        .ending-neutral {
+            background: linear-gradient(180deg, #1a1a2e 0%, #2d2d3d 50%, #3a3a4a 100%) fixed;
+        }
+
         /* 绝路结局 - 黑暗深渊 */
         .ending-worst-bg {
             animation: worstGlow 3s ease-in-out infinite;
@@ -1879,7 +1899,7 @@
         }
     </style>
 </head>
-<body class="bg-neutral text-gray-100" style="zoom: 1.15;">
+<body class="bg-neutral text-gray-100">
     <audio id="introVoice" preload="auto">
         <source src="./2753217b89a1dc4f902a5975c585593b.mp4">
     </audio>
@@ -1907,7 +1927,12 @@
         <div class="qte-timer-ring">
             <div class="qte-key" id="qteKey"></div>
         </div>
-        <div style="margin-top: 1rem; color: #666; font-size: 0.8rem;" id="qteHint"></div>
+        <div class="mt-3 w-48 mx-auto">
+            <div class="h-1.5 bg-gray-700 rounded overflow-hidden">
+                <div id="qteTimerBar" class="h-full rounded" style="width: 100%; background-color: #22c55e;"></div>
+            </div>
+        </div>
+        <div style="margin-top: 0.5rem; color: #666; font-size: 0.8rem;" id="qteHint"></div>
     </div>
 
     <!-- 诅咒值条 -->
@@ -1996,6 +2021,9 @@
                     <button onclick="startGame()" class="choice-btn breathing-glow rounded text-sm py-1 px-4">
                         <i class="fa fa-heartbeat mr-2"></i>踏入轮回
                     </button>
+                    <button id="continueBtn" onclick="loadGame()" class="choice-btn rounded text-sm py-1 px-4 hidden" style="border-color: #d4af37; color: #d4af37;">
+                        <i class="fa fa-floppy-o mr-2"></i>继续轮回
+                    </button>
                 </div>
 
                 <div class="mt-0 text-gray-600 text-xs">
@@ -2021,6 +2049,8 @@
                     <div id="progress5" class="progress-seal">五</div>
                     <div class="text-red-800 self-center">—</div>
                     <div id="progress6" class="progress-seal">六</div>
+                    <div class="text-red-800 self-center">—</div>
+                    <div id="progress7" class="progress-seal hidden" style="border-color:#ff0000;">七</div>
                 </div>
 
                 <!-- 倒计时 -->
@@ -2034,6 +2064,7 @@
                     <div class="w-36 mx-auto mt-0 h-1 bg-gray-700 rounded">
                         <div id="timerBar" class="h-full bg-gradient-to-r from-red-600 to-red-400 rounded transition-all duration-1000" style="width: 100%"></div>
                     </div>
+                    <p class="text-xs text-gray-600 mt-0.5">超时将随机选择/扣除诅咒值</p>
                 </div>
 
                 <!-- 当前缘分值 -->
@@ -2126,6 +2157,10 @@
 
     <!-- 音频控制 -->
     <div class="fixed top-1 right-4 flex items-center gap-1 z-50">
+        <button id="saveBtn" onclick="saveGame()" class="text-gray-400 hover:text-red-500 transition-colors" title="保存进度">
+            <i class="fa fa-floppy-o text-sm"></i>
+        </button>
+        <span id="saveIndicator" class="text-xs text-gray-600 hidden">已存</span>
         <button id="musicToggle" onclick="toggleMusic()" class="text-gray-400 hover:text-red-500 transition-colors">
             <i class="fa fa-volume-up text-sm" id="musicIcon"></i>
         </button>
@@ -2207,8 +2242,11 @@
             { prompt: "警幻仙子递来忘情丹——打掉！", key: "空格", keyCode: 32, successText: "忘情丹碎了，记忆还在", failText: "你吞下了它...一切变得模糊", successScore: 2, failScore: -2 },
         ];
 
-        // 触发 Jump Scare
+        // 触发 Jump Scare（带10秒冷却）
         function triggerJumpScare(forceIndex) {
+            const now = Date.now();
+            if (now - lastJumpScareTime < 10000) return; // 冷却中
+            lastJumpScareTime = now;
             const overlay = document.getElementById('jumpscareOverlay');
             const content = document.getElementById('jumpscareContent');
             const scare = forceIndex !== undefined ? jumpscareLibrary[forceIndex] : jumpscareLibrary[Math.floor(Math.random() * jumpscareLibrary.length)];
@@ -2348,8 +2386,9 @@
                     msg.style.left = (Math.random() * 80 + 5) + '%';
                     msg.style.fontSize = (1.5 + Math.random() * 2.5) + 'rem';
                     if (Math.random() > 0.5) msg.style.writingMode = 'vertical-rl';
+                    msg.setAttribute('data-created', Date.now().toString());
                     document.body.appendChild(msg);
-                    setTimeout(() => msg.remove(), 1500);
+                    setTimeout(() => { if (msg.parentNode) msg.remove(); }, 1500);
                 }, delay);
             }
             // 随机触发尖叫音效
@@ -2490,6 +2529,7 @@
         let qteActive = false;
         let qteTimeout = null;
         let qteCallback = null;
+        let lastJumpScareTime = 0; // Jump Scare 冷却
 
         function triggerQTE(eventIndex, callback) {
             const event = qteEvents[eventIndex !== undefined ? eventIndex : Math.floor(Math.random() * qteEvents.length)];
@@ -2499,7 +2539,7 @@
             const overlay = document.getElementById('qteOverlay');
             document.getElementById('qtePrompt').textContent = event.prompt;
             document.getElementById('qteKey').textContent = event.key;
-            document.getElementById('qteHint').textContent = `1秒内按下 ${event.key} 键！`;
+            document.getElementById('qteHint').textContent = `3秒内按下 ${event.key} 键！`;
             overlay.classList.add('active');
 
             playJumpscareSound('whisper');
@@ -2538,7 +2578,18 @@
 
             gameState.qteTotalCount++;
 
-            // 1秒限时
+                // QTE倒计时条动画
+            const qteBar = document.getElementById('qteTimerBar');
+            qteBar.classList.remove('qte-timer-bar');
+            qteBar.style.transition = 'none';
+            qteBar.style.width = '100%';
+            // 强制回流后启动动画
+            void qteBar.offsetWidth;
+            qteBar.classList.add('qte-timer-bar');
+            qteBar.style.transition = 'width 3s linear';
+            qteBar.style.width = '0%';
+
+            // 3秒限时
             qteTimeout = setTimeout(() => {
                 qteActive = false;
                 overlay.classList.remove('active');
@@ -2550,9 +2601,12 @@
                 triggerGlitch(500);
                 playScreamSound();
                 if (callback) callback(false, event.failText);
-            }, 1000);
+            }, 3000);
 
-            // 监听按键
+            // 移除旧的事件监听（防止重复绑定）
+            const oldHandler = window._qteHandler;
+            if (oldHandler) document.removeEventListener('keydown', oldHandler);
+
             const handler = (e) => {
                 if (!qteActive) return;
                 if (e.keyCode === event.keyCode || e.code === 'Space') {
@@ -2561,6 +2615,7 @@
                     qteActive = false;
                     overlay.classList.remove('active');
                     document.removeEventListener('keydown', handler);
+                    window._qteHandler = null;
                     // 清理QTE特效
                     document.querySelectorAll('.qte-reaching-hand, .qte-stone-shatter').forEach(el => el.remove());
                     // 成功
@@ -2571,9 +2626,11 @@
                     if (callback) callback(true, event.successText);
                 }
             };
+            window._qteHandler = handler;
             document.addEventListener('keydown', handler);
 
-            // 移动端点击支持
+            // 移动端点击支持（防止重复绑定）
+            overlay.onclick = null;
             overlay.onclick = () => {
                 if (!qteActive) return;
                 clearTimeout(qteTimeout);
@@ -2585,6 +2642,9 @@
                 playGoodSound();
                 createSparkles(10);
                 overlay.onclick = null;
+                // 移除键盘监听
+                const oldHandler2 = window._qteHandler;
+                if (oldHandler2) { document.removeEventListener('keydown', oldHandler2); window._qteHandler = null; }
                 if (callback) callback(true, event.successText);
             };
         }
@@ -3416,9 +3476,35 @@
             }
         }
 
-        // 页面加载后启动树叶效果
+        // 页面加载后启动树叶效果和背景音乐
         window.addEventListener('load', function() {
             setTimeout(startTreeLeaves, 2000);
+
+            // 尝试自动��放背景音乐
+            initAudioContext();
+            const playBgMusic = () => {
+                bgMusic.volume = 0.2; // 开始界面音量稍低
+                bgMusic.loop = true;
+                bgMusic.play().then(() => {
+                    isMusicPlaying = true;
+                    document.getElementById('musicIcon').className = 'fa fa-volume-up text-sm';
+                }).catch(() => {
+                    // 自动播放失败，等待用���交互
+                    document.addEventListener('click', function tryPlay() {
+                        bgMusic.play().then(() => {
+                            isMusicPlaying = true;
+                            document.getElementById('musicIcon').className = 'fa fa-volume-up text-sm';
+                        }).catch(() => {});
+                        document.removeEventListener('click', tryPlay);
+                    }, { once: true });
+                });
+            };
+
+            if (audioContext.state === 'suspended') {
+                audioContext.resume().then(playBgMusic);
+            } else {
+                playBgMusic();
+            }
         });
 
         // 创建樱花雨特效
@@ -3551,7 +3637,7 @@
 
         // 创建纸钱
         function createPaperSnow() {
-            const container = document.getElementById('paperSnow');
+            const container = document.getElementById('endingEffects');
             for (let i = 0; i < 15; i++) {
                 const snow = document.createElement('div');
                 snow.className = 'paper-snow';
@@ -3607,10 +3693,10 @@
             }
         }
 
-        // 更新缘分值显示
+        // 更新缘分值显示（最大约84分，含6基础分）
         function updateKarmaMeter() {
             const totalScore = gameState.scores.reduce((a, b) => a + b, 0) + 6; // +6 base
-            const maxScore = gameState.currentWorld >= 6 ? 28 : 24; // 7世=28, 6世=24
+            const maxScore = 84;
             const percentage = Math.max(0, Math.min(100, (totalScore / maxScore) * 100));
 
             const fill = document.getElementById('karmaFill');
@@ -3764,20 +3850,150 @@
             overlay.addEventListener('click', startIntro);
         });
 
+        // ==================== 存档/读档系统 ====================
+
+        const SAVE_KEY = 'mushiyuan_save';
+
+        function saveGame(showIndicator = true) {
+            if (gameState.currentWorld === 0 && gameState.currentQuestion === 0 && gameState.scores[0] === 0) {
+                return; // 刚开始游戏，没必要保存
+            }
+            const saveData = {
+                currentWorld: gameState.currentWorld,
+                currentQuestion: gameState.currentQuestion,
+                choices: gameState.choices,
+                scores: gameState.scores,
+                curseValue: gameState.curseValue,
+                memoryFragments: gameState.memoryFragments,
+                horrorEventCount: gameState.horrorEventCount,
+                fourthWallCount: gameState.fourthWallCount,
+                qteSuccessCount: gameState.qteSuccessCount,
+                qteTotalCount: gameState.qteTotalCount,
+                butterflyFlags: gameState.butterflyFlags,
+                hasSeenTruth: gameState.hasSeenTruth,
+                corruptionLevel: gameState.corruptionLevel,
+                consecutiveBadChoices: gameState.consecutiveBadChoices,
+                hiddenWorldUnlocked: gameState.hiddenWorldUnlocked,
+                timestamp: Date.now()
+            };
+            try {
+                localStorage.setItem(SAVE_KEY, JSON.stringify(saveData));
+                if (showIndicator) {
+                    const indicator = document.getElementById('saveIndicator');
+                    if (indicator) {
+                        indicator.classList.remove('hidden');
+                        indicator.textContent = '✓ 已存';
+                        setTimeout(() => indicator.classList.add('hidden'), 2000);
+                    }
+                }
+            } catch (e) {
+                console.warn('存档失败:', e);
+            }
+        }
+
+        function loadGame() {
+            try {
+                const raw = localStorage.getItem(SAVE_KEY);
+                if (!raw) return false;
+                const saveData = JSON.parse(raw);
+
+                // 恢复游戏状态
+                gameState.currentWorld = saveData.currentWorld;
+                gameState.currentQuestion = saveData.currentQuestion;
+                gameState.choices = saveData.choices;
+                gameState.scores = saveData.scores;
+                gameState.curseValue = saveData.curseValue;
+                gameState.memoryFragments = saveData.memoryFragments;
+                gameState.horrorEventCount = saveData.horrorEventCount || 0;
+                gameState.fourthWallCount = saveData.fourthWallCount || 0;
+                gameState.qteSuccessCount = saveData.qteSuccessCount || 0;
+                gameState.qteTotalCount = saveData.qteTotalCount || 0;
+                gameState.butterflyFlags = saveData.butterflyFlags || {};
+                gameState.hasSeenTruth = saveData.hasSeenTruth || false;
+                gameState.corruptionLevel = saveData.corruptionLevel || 0;
+                gameState.consecutiveBadChoices = saveData.consecutiveBadChoices || 0;
+                gameState.hiddenWorldUnlocked = saveData.hiddenWorldUnlocked || false;
+
+                // 恢复UI状态
+                restoreUIState();
+
+                // 切换到游戏界面
+                switchScene('startScreen', 'gameScreen');
+                showQuestion();
+                return true;
+            } catch (e) {
+                console.warn('读档失败:', e);
+                return false;
+            }
+        }
+
+        function restoreUIState() {
+            // 恢复记忆碎片显示
+            updateMemoryDisplay();
+
+            // 恢复诅咒值显示
+            if (gameState.curseValue >= 20) {
+                document.getElementById('curseMeter').classList.add('visible');
+            }
+            document.getElementById('curseFill').style.height = gameState.curseValue + '%';
+
+            // 恢复屏幕裂缝
+            document.getElementById('screenCracks').style.opacity = gameState.curseValue >= 40 ? (gameState.curseValue / 100) : 0;
+
+            // 恢复腐化等级
+            for (let i = 0; i <= 5; i++) document.body.classList.remove('corruption-' + i);
+            if (gameState.corruptionLevel > 0) {
+                document.body.classList.add('corruption-' + gameState.corruptionLevel);
+            }
+        }
+
+        function deleteSave() {
+            localStorage.removeItem(SAVE_KEY);
+        }
+
+        function hasSaveData() {
+            try {
+                return localStorage.getItem(SAVE_KEY) !== null;
+            } catch (e) {
+                return false;
+            }
+        }
+
+        // 页面加载时检查存档
+        window.addEventListener('load', function checkSave() {
+            if (hasSaveData()) {
+                const continueBtn = document.getElementById('continueBtn');
+                if (continueBtn) continueBtn.classList.remove('hidden');
+            }
+        });
+
         // 开始游戏
         function startGame() {
-            // 立即播放音乐（优先执行）
+            // 初始化并恢复音频上下文
             initAudioContext();
-            bgMusic.volume = 0.3;
-            bgMusic.currentTime = 0;
-            bgMusic.play().catch(() => {});
-            isMusicPlaying = true;
-            document.getElementById('musicIcon').className = 'fa fa-volume-up text-sm';
+
+            // 等待 AudioContext 就绪后播放音乐
+            const playMusic = () => {
+                bgMusic.volume = 0.3;
+                bgMusic.currentTime = 0;
+                bgMusic.play().catch(e => console.log('音乐播放失败:', e));
+                isMusicPlaying = true;
+                document.getElementById('musicIcon').className = 'fa fa-volume-up text-sm';
+            };
+
+            if (audioContext.state === 'suspended') {
+                audioContext.resume().then(playMusic);
+            } else {
+                playMusic();
+            }
 
             // 播放恐怖点击音效
             playHorrorClick();
             document.body.classList.add('flash');
             setTimeout(() => document.body.classList.remove('flash'), 100);
+
+            // 新游戏清除旧存档
+            deleteSave();
 
             gameState = {
                 currentWorld: 0,
@@ -3815,6 +4031,9 @@
             // 清空特效容器
             document.getElementById('petalContainer').innerHTML = '';
             document.getElementById('endingEffects').innerHTML = '';
+
+            // 启动特效清理
+            startCleanupInterval();
 
             switchScene('startScreen', 'gameScreen');
             showQuestion();
@@ -3950,7 +4169,8 @@
                         <span class="choice-number">${['甲', '乙', '丙', '丁'][index]}</span>
                         ${choiceText}
                     `;
-                    btn.onmouseenter = () => playHorrorClick();
+                    // hover 音效去抖（避免频繁创建音频上下文）
+                    btn.onmouseenter = (() => { let last = 0; return () => { const now = Date.now(); if (now - last > 300) { last = now; playHorrorClick(); } }; })();
                     btn.onclick = () => makeChoice(index, btn);
                     if (corruptClass) btn.classList.add(corruptClass);
                     container.appendChild(btn);
@@ -4341,6 +4561,9 @@
                 document.body.classList.remove('screen-flash-good', 'screen-flash-bad', 'screen-shake');
             }, 800);
 
+            // 自动存档
+            saveGame(false);
+
             // 使用 nextQuestion() 来处理世界切换逻辑（避免重复代码）
             setTimeout(() => {
                 nextQuestion();
@@ -4349,7 +4572,17 @@
 
         // 更新进度
         function updateProgress() {
-            for (let i = 0; i < 6; i++) {
+            // 第7世已解锁时显示进度标记
+            const progress7 = document.getElementById('progress7');
+            if (progress7) {
+                if (gameState.hiddenWorldUnlocked) {
+                    progress7.classList.remove('hidden');
+                } else {
+                    progress7.classList.add('hidden');
+                }
+            }
+
+            for (let i = 0; i < 7; i++) {
                 const seal = document.getElementById(`progress${i + 1}`);
                 if (!seal) continue;
                 seal.classList.remove('active', 'completed', 'good', 'bad');
@@ -4366,7 +4599,7 @@
                     seal.classList.add('active');
                     seal.innerHTML = ['一', '二', '三', '四'][gameState.currentQuestion];
                 } else {
-                    seal.innerHTML = ['一', '二', '三', '四', '五', '六'][i];
+                    seal.innerHTML = ['一', '二', '三', '四', '五', '六', '七'][i];
                 }
             }
         }
@@ -4438,7 +4671,7 @@
                 const worldCount = gameState.currentWorld >= 7 ? 7 : gameState.currentWorld;
                 const fragmentCount = gameState.memoryFragments.filter(v => v).length;
                 document.getElementById('perfectEndingStats').innerHTML = `
-                    <p>缘分值：${totalScore + 6}/42 ${isSeventhWorld ? '(含第七世)' : ''}</p>
+                    <p>缘分值：${totalScore + 6}（含基础6分）</p>
                     <p>历程：完成${worldCount}世</p>
                     <p>完美世界：${perfectChoices} 世</p>
                     <p>诅咒值：${gameState.curseValue}/100</p>
@@ -4477,7 +4710,7 @@
                 const worldCount2 = gameState.currentWorld >= 7 ? 7 : gameState.currentWorld;
                 const fragmentCount2 = gameState.memoryFragments.filter(v => v).length;
                 document.getElementById('endingStats').innerHTML = `
-                    <p>缘分值：${totalScore + 6}/42 ${isSeventhWorld ? '(含第七世)' : ''}</p>
+                    <p>缘分值：${totalScore + 6}（含基础6分）</p>
                     <p>历程：完成${worldCount2}世</p>
                     <p>完美世界：${perfectChoices} 世 | 坏结局世界：${badChoices} 世</p>
                     <p>诅咒值：${gameState.curseValue}/100</p>
@@ -4520,7 +4753,7 @@
                 clearInterval(endingEffectInterval);
             }
             document.getElementById('endingEffects').innerHTML = '';
-            document.body.className = '';
+            document.body.className = 'text-gray-100';
 
             // 添加背景光晕效果
             document.body.classList.add('ending-' + endingType + '-bg');
@@ -4628,8 +4861,14 @@
         // 重新开始
         function restartGame() {
             playHorrorClick();
+            deleteSave();
             stopEndingEffect();
             stopCountdown();
+
+            // 停止特效清理和背景特效
+            stopCleanupInterval();
+            stopBackgroundEffects();
+            stopTreeLeaves();
 
             // 清除所有恐怖覆盖层
             document.getElementById('jumpscareOverlay').classList.remove('active');
@@ -4665,6 +4904,10 @@
         function initAudioContext() {
             if (!audioContext) {
                 audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            }
+            // 恢复 AudioContext（浏��器可能默认暂停）
+            if (audioContext.state === 'suspended') {
+                audioContext.resume();
             }
         }
 
@@ -5080,9 +5323,67 @@
             document.getElementById('musicIcon').className = 'fa fa-volume-up text-sm';
         }
 
+        // ==================== 性能维护 ====================
+
+        // 定期清理残留特效元素（防止DOM泄漏）
+        let cleanupInterval = null;
+        function startCleanupInterval() {
+            stopCleanupInterval();
+            cleanupInterval = setInterval(() => {
+                const petalContainer = document.getElementById('petalContainer');
+                if (petalContainer && petalContainer.children.length > 80) {
+                    // 只保留最新的40个
+                    while (petalContainer.children.length > 40) {
+                        petalContainer.removeChild(petalContainer.firstChild);
+                    }
+                }
+                const endingEffects = document.getElementById('endingEffects');
+                if (endingEffects && endingEffects.children.length > 60) {
+                    while (endingEffects.children.length > 30) {
+                        endingEffects.removeChild(endingEffects.firstChild);
+                    }
+                }
+                // 清理残留的隐藏消息
+                const oldMessages = document.querySelectorAll('.hidden-message, .blood-handprint');
+                oldMessages.forEach(el => {
+                    // 清理超过5秒还没有被移除的元素
+                    if (el.getAttribute('data-created')) {
+                        const age = Date.now() - parseInt(el.getAttribute('data-created'));
+                        if (age > 8000) el.remove();
+                    } else {
+                        el.setAttribute('data-created', Date.now().toString());
+                    }
+                });
+            }, 10000); // 每10秒清理一次
+        }
+        function stopCleanupInterval() {
+            if (cleanupInterval) {
+                clearInterval(cleanupInterval);
+                cleanupInterval = null;
+            }
+        }
+
         // ==================== 游戏逻辑 ====================
 
         // 初始化
+
+        // 确保音乐在用户交互后播放
+        let userInteracted = false;
+        document.addEventListener('click', function() {
+            if (!userInteracted) {
+                userInteracted = true;
+                initAudioContext();
+                if (!isMusicPlaying) {
+                    bgMusic.volume = 0.2;
+                    bgMusic.loop = true;
+                    bgMusic.play().then(() => {
+                        isMusicPlaying = true;
+                        document.getElementById('musicIcon').className = 'fa fa-volume-up text-sm';
+                        console.log('用户点击后音乐开始播放');
+                    }).catch(e => console.log('音乐播放失败:', e));
+                }
+            }
+        }, { once: true });
 
         // 键盘快捷键
         document.addEventListener('keydown', (e) => {
